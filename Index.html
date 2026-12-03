@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Jerkvis AI Assistant - Developed by Shubh Rastogi</title>
+    
+    <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --hud-cyan: #00f0ff;
+            --hud-orange: #ff5500;
+            --hud-dim-cyan: rgba(0, 240, 255, 0.15);
+            --hud-glass: rgba(2, 9, 18, 0.85);
+            --hud-red: #ff1744;
+            --hud-green: #00ff66;
+        }
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+            background-color: #000205; font-family: 'Share Tech Mono', monospace; user-select: none;
+        }
+
+        body::before {
+            content: " "; display: block; position: absolute; top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.4) 50%), 
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+            z-index: 999; background-size: 100% 4px, 6px 100%; pointer-events: none;
+        }
+        body::after {
+            content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, transparent 20%, rgba(0, 3, 9, 0.9) 100%),
+                        linear-gradient(rgba(0, 240, 255, 0.015) 1px, transparent 1px) 0 0 / 16px 16px,
+                        linear-gradient(90deg, rgba(0, 240, 255, 0.015) 1px, transparent 1px) 0 0 / 16px 16px;
+            z-index: 998; pointer-events: none;
+        }
+
+        #webcam {
+            width: 100vw; height: 100vh; object-fit: cover;
+            position: absolute; top: 0; left: 0; z-index: 1; transform: scaleX(-1);
+        }
+
+        .hud-bracket { position: absolute; border: 2px solid var(--hud-dim-cyan); pointer-events: none; z-index: 5; }
+        .b-tl { top: 15px; left: 15px; width: 35px; height: 35px; border-right: 0; border-bottom: 0; }
+        .b-tr { top: 15px; right: 15px; width: 35px; height: 35px; border-left: 0; border-bottom: 0; }
+        .b-bl { bottom: 15px; left: 15px; width: 35px; height: 35px; border-right: 0; border-top: 0; }
+        .b-br { bottom: 15px; right: 15px; width: 35px; height: 35px; border-left: 0; border-top: 0; }
+
+        #hud-container {
+            position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 2;
+            pointer-events: none; box-sizing: border-box;
+        }
+        
+        .hud-panel {
+            position: absolute; left: 20px; top: 20px; width: 330px;
+            background: var(--hud-glass); border: 1px solid var(--hud-dim-cyan);
+            border-left: 4px solid var(--hud-cyan); padding: 16px; color: var(--hud-cyan);
+            text-shadow: 0 0 4px var(--hud-cyan); font-size: 11px; backdrop-filter: blur(12px);
+            pointer-events: auto; border-radius: 0 8px 8px 0; box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+        }
+
+        .hud-telemetry-right {
+            position: absolute; right: 20px; top: 20px; width: 220px;
+            background: var(--hud-glass); border: 1px solid var(--hud-dim-cyan);
+            border-right: 4px solid var(--hud-cyan); padding: 14px; color: var(--hud-cyan);
+            backdrop-filter: blur(12px); font-size: 10px; line-height: 1.6; pointer-events: auto;
+        }
+        .tel-row { display: flex; justify-content: space-between; border-bottom: 1px dashed rgba(0, 240, 255, 0.1); padding: 2px 0; }
+
+        .hud-activity-log-panel {
+            position: absolute; bottom: 20px; left: 20px; width: 260px; height: 130px;
+            background: rgba(0, 3, 6, 0.75); border: 1px solid rgba(0, 240, 255, 0.1);
+            padding: 8px; color: rgba(0, 240, 255, 0.6); font-size: 9px; overflow: hidden; line-height: 1.4;
+            pointer-events: auto; z-index: 100;
+        }
+        
+        #telemetry-logs {
+            max-height: 80px; overflow-y: auto; color: #a2d2ff; font-size:10px; 
+            margin-top:10px; border-top: 1px solid rgba(0,240,255,0.2); padding-top:4px; pointer-events: auto;
+        }
+
+        .hud-waveform-module {
+            display: flex; gap: 3px; align-items: flex-end; height: 20px; margin-top: 10px;
+        }
+        .wave-bar { width: 4px; height: 30%; background: var(--hud-cyan); animation: waveJump 0.6s infinite ease-in-out; }
+        .wave-bar:nth-child(2n) { animation-delay: 0.15s; height: 60%; }
+        .wave-bar:nth-child(3n) { animation-delay: 0.3s; height: 45%; }
+        .wave-bar:nth-child(4n) { animation-delay: 0.45s; height: 80%; }
+
+        .key-tray { margin-top: 12px; display: flex; flex-direction: column; gap: 4px; }
+        .key-tray input {
+            background: rgba(0, 4, 8, 0.9); border: 1px solid var(--hud-cyan); color: #fff;
+            padding: 6px; font-family: inherit; font-size: 10px; border-radius: 2px; outline: none;
+        }
+        .key-status-indicator { font-size: 9px; font-weight: bold; margin-top: 2px; text-transform: uppercase; display: block;}
+        .status-valid { color: var(--hud-green); text-shadow: 0 0 4px var(--hud-green); }
+        .status-invalid { color: var(--hud-red); text-shadow: 0 0 4px var(--hud-red); }
+        
+        #hitbox {
+            position: fixed; top: 50%; left: 50%; width: 140px; height: 140px;
+            margin-left: -70px; margin-top: -70px;
+            border: 1px dashed var(--hud-dim-cyan); border-radius: 50%;
+            z-index: 1000; pointer-events: auto; cursor: pointer;
+        }
+        #hitbox::before {
+            content: ''; position: absolute; top: -12px; left: -12px; right: -12px; bottom: -12px;
+            border: 2px solid var(--hud-cyan); border-radius: 50%;
+            mask: conic-gradient(from 0deg, #000 30deg, transparent 30deg 120deg, #000 120deg 150deg, transparent 150deg 240deg, #000 240deg 270deg, transparent 270deg);
+            -webkit-mask: conic-gradient(from 0deg, #000 30deg, transparent 30deg 120deg, #000 120deg 150deg, transparent 150deg 240deg, #000 240deg 270deg, transparent 270deg);
+            animation: spinReticle 16s infinite linear;
+        }
+        #hitbox::after {
+            content: ''; position: absolute; top: 50%; left: 50%; width: 18px; height: 18px;
+            margin-left: -9px; margin-top: -9px;
+            border-top: 2px solid var(--hud-orange); border-left: 2px solid var(--hud-orange);
+        }
+        #hitbox.scanning { border-color: var(--hud-orange); transform: scale(1.15); }
+
+        #jerkvis-chat-pod {
+            position: absolute; bottom: 20px; right: 20px; width: 340px; height: 380px;
+            background: var(--hud-glass); border: 1px solid var(--hud-dim-cyan);
+            border-bottom: 4px solid var(--hud-cyan); backdrop-filter: blur(12px);
+            border-radius: 4px; display: flex; flex-direction: column; z-index: 100;
+            transition: all 0.3s cubic-bezier(0.1, 0.9, 0.2, 1); pointer-events: auto;
+            box-shadow: 0 12px 40px rgba(0,0,0,0.6);
+        }
+        #jerkvis-chat-pod.minimized { height: 42px; overflow: hidden; }
+        .pod-header {
+            background: rgba(0, 240, 255, 0.08); padding: 11px 14px;
+            border-bottom: 1px solid var(--hud-dim-cyan); display: flex;
+            justify-content: space-between; align-items: center;
+            font-family: 'Orbitron', sans-serif; font-size: 11px; letter-spacing: 1px; color: var(--hud-cyan);
+        }
+        .chat-scroll-area {
+            flex: 1; padding: 12px; overflow-y: auto; display: flex;
+            flex-direction: column; gap: 10px; font-size: 11px; color: #fff;
+        }
+        .user-msg, .ai-msg { padding: 8px 12px; border-radius: 4px; max-width: 85%; line-height: 1.4; word-wrap: break-word; }
+        .user-msg { background: rgba(0, 150, 255, 0.15); border-right: 2px solid #0096ff; align-self: flex-end; text-align: right;}
+        .ai-msg { background: rgba(0, 240, 255, 0.06); border-left: 2px solid var(--hud-cyan); align-self: flex-start; }
+        .chat-input-wrapper { display: flex; border-top: 1px solid var(--hud-dim-cyan); background: rgba(0,0,0,0.5); }
+        #chat-user-input {
+            flex: 1; background: transparent; border: none; padding: 12px;
+            color: #fff; font-family: inherit; font-size: 11px; outline: none;
+        }
+        #send-chat-btn, #minimize-pod-btn { background: transparent; border: none; color: var(--hud-cyan); cursor: pointer; font-family: inherit; }
+        #send-chat-btn { padding: 0 16px; font-size: 11px; border-left: 1px solid var(--hud-dim-cyan); }
+        #send-chat-btn:hover { background: rgba(0, 240, 255, 0.15); }
+
+        #hud-image-overlay {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(1, 3, 7, 0.95); backdrop-filter: blur(15px); z-index: 2000;
+            display: none; justify-content: center; align-items: center; opacity: 0;
+            transition: opacity 0.3s ease; pointer-events: auto;
+        }
+        #hud-image-overlay.active { display: flex; opacity: 1; }
+        .hud-image-container {
+            position: relative; background: rgba(2, 8, 16, 0.95); border: 1px solid var(--hud-cyan);
+            padding: 24px; width: 90%; max-width: 500px; text-align: center; box-shadow: 0 0 50px rgba(0, 240, 255, 0.25);
+        }
+        .image-render-zone {
+            position: relative; width: 100%; height: 360px; background: #000;
+            border: 1px dashed var(--hud-dim-cyan); margin: 16px 0; display: flex;
+            justify-content: center; align-items: center; overflow: hidden;
+        }
+        #generated-hud-image { max-width: 100%; max-height: 100%; object-fit: contain; }
+        .hidden-img { display: none; }
+        .hud-loader { color: var(--hud-cyan); font-size: 11px; letter-spacing: 2px; animation: textPulse 1.5s infinite linear; text-transform: uppercase; padding: 0 20px; line-height: 1.5; word-wrap: break-word;}
+        
+        .scanning-laser {
+            position: absolute; top: 0; left: 0; width: 100%; height: 2px;
+            background: linear-gradient(90deg, transparent, var(--hud-cyan), transparent);
+            animation: laserScan 2s infinite ease-in-out; display: none; z-index: 10;
+        }
+        #hud-image-overlay.loading .scanning-laser { display: block; }
+
+        .hud-action-row { display: flex; gap: 12px; justify-content: center; }
+        .hud-btn {
+            padding: 8px 20px; border-radius: 0; font-family: inherit; font-size: 11px;
+            cursor: pointer; letter-spacing: 1px; transition: all 0.2s; text-transform: uppercase;
+        }
+        .primary-hud-btn { background: rgba(0, 240, 255, 0.1); border: 1px solid var(--hud-cyan); color: var(--hud-cyan); }
+        .primary-hud-btn:hover:not(:disabled) { background: var(--hud-cyan); color: #000; box-shadow: 0 0 12px var(--hud-cyan); }
+        .primary-hud-btn:disabled { opacity: 0.15; cursor: not-allowed; }
+        .danger-hud-btn { background: rgba(255, 23, 68, 0.1); border: 1px solid var(--hud-red); color: var(--hud-red); }
+        .danger-hud-btn:hover { background: var(--hud-red); color: #fff; box-shadow: 0 0 12px var(--hud-red); }
+
+        #ar-display-card {
+            position: absolute; bottom: 15%; left: 50%; transform: translateX(-50%);
+            width: 90vw; max-width: 420px; height: 340px; 
+            background: var(--hud-glass); border: 1px solid var(--hud-cyan);
+            z-index: 10; pointer-events: auto; display: none; flex-direction: column;
+            align-items: center; padding: 12px; box-shadow: 0 0 25px rgba(0, 240, 255, 0.2);
+            backdrop-filter: blur(10px);
+        }
+        model-viewer {
+            width: 100%; height: 270px; 
+            background-image: radial-gradient(rgba(0, 240, 255, 0.08) 1px, transparent 1px);
+            background-size: 16px 16px; border: 1px dashed var(--hud-dim-cyan);
+        }
+        .ar-engage-btn {
+            width: 100%; background: transparent; color: var(--hud-cyan);
+            border: 1px solid var(--hud-cyan); padding: 8px; font-weight: bold; font-family: inherit;
+            margin-top: 8px; font-size: 10px; cursor: pointer; text-transform: uppercase;
+        }
+
+        #subtitle-overlay {
+            position: absolute; bottom: 4%; left: 50%; transform: translateX(-50%);
+            width: 85%; max-width: 540px; text-align: center; color: #fff;
+            background: rgba(0, 3, 6, 0.94); padding: 10px 16px; border-left: 3px solid var(--hud-cyan);
+            font-size: 11px; z-index: 5; box-shadow: 0 4px 20px rgba(0,0,0,0.6);
+        }
+        #mic-status { position: absolute; bottom: 12px; left: 24px; color: var(--hud-cyan); font-size: 10px; opacity: 0.7; }
+
+        #activation-screen {
+            position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: #000204; z-index: 9999; display: flex; flex-direction: column;
+            justify-content: center; align-items: center; color: var(--hud-cyan);
+            font-family: 'Orbitron', sans-serif;
+        }
+        .arc-btn {
+            background: rgba(0, 240, 255, 0.03); border: 1px solid var(--hud-cyan); color: var(--hud-cyan);
+            padding: 16px 32px; font-size: 12px; font-family: inherit; letter-spacing: 2px;
+            cursor: pointer; box-shadow: 0 0 20px rgba(0, 240, 255, 0.1);
+        }
+        .arc-btn:hover { background: var(--hud-cyan); color: #000; }
+        .log-error { color: var(--hud-red) !important; font-weight: bold; }
+
+        @media (max-width: 768px) {
+            .hud-panel {
+                width: 155px; left: 10px; top: 10px; padding: 10px; font-size: 9px;
+                border-radius: 0 4px 4px 0;
+            }
+            .hud-panel div { font-size: 10px !important; }
+            
+            .hud-telemetry-right {
+                width: 115px; right: 10px; top: 10px; padding: 10px; font-size: 8px;
+            }
+            .hud-telemetry-right div { font-size: 8px !important; }
+
+            .hud-activity-log-panel {
+                width: 135px; height: 75px; left: 10px; bottom: 10px; font-size: 7px; padding: 5px;
+            }
+            #telemetry-logs { max-height: 40px; font-size: 8px; margin-top: 6px; }
+            .hud-waveform-module { height: 12px; margin-top: 6px; gap: 2px; }
+            .wave-bar { width: 2px; }
+
+            #jerkvis-chat-pod {
+                width: 160px; height: 210px; right: 10px; bottom: 10px;
+            }
+            #jerkvis-chat-pod.minimized { height: 34px; }
+            .pod-header { padding: 6px 10px; font-size: 8px; }
+            .chat-scroll-area { padding: 6px; gap: 6px; font-size: 9px; }
+            #chat-user-input { padding: 8px; font-size: 9px; }
+            #send-chat-btn { padding: 0 10px; font-size: 8px; }
+
+            #hitbox { width: 90px; height: 90px; margin-left: -45px; margin-top: -45px; }
+            #hitbox::after { width: 12px; height: 12px; margin-left: -6px; margin-top: -6px; }
+
+            #subtitle-overlay { font-size: 9px; padding: 6px 12px; bottom: 100px; width: 75%; }
+            #mic-status { bottom: 4px; left: 10px; font-size: 8px; z-index: 101; }
+
+            .hud-bracket { width: 16px; height: 16px; }
+            .b-tl { top: 5px; left: 5px; } .b-tr { top: 5px; right: 5px; }
+            .b-bl { bottom: 5px; left: 5px; } .b-br { bottom: 5px; right: 5px; }
+            
+            #ar-display-card { width: 95vw; height: 250px; bottom: 85px; }
+            model-viewer { height: 180px; }
+            .image-render-zone { height: 240px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="activation-screen">
+        <h3 style="margin-bottom: 25px; letter-spacing: 5px; text-shadow: 0 0 10px var(--hud-cyan); font-weight: 500;">JERKVIS AI CORE SYSTEM</h3>
+        <h4 style="color: var(--hud-orange); font-size: 14px; margin-top: -15px; margin-bottom: 25px; letter-spacing: 2px; font-family: 'Orbitron', sans-serif;">BY SHUBH RASTOGI</h4>
+        <button class="arc-btn" onclick="initializeJerkvisCore()">LAUNCH ASSISTANT</button>
+    </div>
+
+    <video id="webcam" autoplay playsinline muted></video>
+
+    <div class="hud-bracket b-tl"></div>
+    <div class="hud-bracket b-tr"></div>
+    <div class="hud-bracket b-bl"></div>
+    <div class="hud-bracket b-br"></div>
+
+    <div class="hud-activity-log-panel" id="activityLogBox">
+        [System Initialization] Core operational. Awaiting client handshake sequence...<br>
+    </div>
+
+    <div id="hitbox" onclick="triggerAnalysisPipeline()"></div>
+
+    <div id="hud-image-overlay">
+        <div class="hud-image-container">
+            <div class="scanning-laser"></div>
+            <div style="font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--hud-cyan); letter-spacing: 1px;">GENERATED IMAGE BUFFER</div>
+            
+            <div class="image-render-zone">
+                <div id="image-loader" class="hud-loader">Awaiting generation command line input...</div>
+                <img id="generated-hud-image" src="" alt="AI Asset Output" class="hidden-img">
+            </div>
+            
+            <div class="hud-action-row">
+                <button id="download-img-btn" class="hud-btn primary-hud-btn" disabled>DOWNLOAD IMAGE</button>
+                <button id="dismiss-img-btn" class="hud-btn danger-hud-btn" onclick="closeImageOverlay()">DISMISS</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="ar-display-card">
+        <div style="color: var(--hud-cyan); font-size:9px; width:100%; text-align:left; margin-bottom:5px;" id="ar-card-title">> 3D MODEL FILE CONTAINER</div>
+        <model-viewer id="hud-3d-renderer" src="" ar ar-modes="webxr scene-viewer quick-look" camera-controls touch-action="none">
+            <button slot="ar-button" class="ar-engage-btn" style="border-color:#ffb703; color:#ffb703;">VIEW IN AR ENVIRONMENT</button>
+        </model-viewer>
+        <button class="ar-engage-btn" style="border-color:var(--hud-red); color:var(--hud-red); font-size:9px; margin-top:4px;" onclick="closeARCard()">CLOSE VIEWER</button>
+    </div>
+
+    <div id="hud-container">
+        <div class="hud-panel">
+            <div style="font-family: 'Orbitron', sans-serif; font-weight: bold; font-size: 11px; letter-spacing: 1px;">JERKVIS CONTROL PANEL</div>
+            <div style="font-size: 9px; color: var(--hud-orange); margin-top: 2px; font-weight: bold; letter-spacing: 1px;">BY SHUBH RASTOGI</div>
+            <hr style="border: none; border-top: 1px solid var(--hud-dim-cyan); margin: 6px 0;">
+            <p id="engine-status">> SYSTEM STATUS: IDLE</p>
+            <p id="live-speech-box" style="color: #fff;">> VOICE INPUT: (Awaiting speech prompt...)</p>
+            
+            <div class="hud-waveform-module">
+                <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+                <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+                <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+            </div>
+
+            <div class="key-tray">
+                <label style="color:#ffb703; font-size:10px; font-weight: bold;">🔑 GEMINI API KEY CONFIGURATION:</label>
+                <input type="password" id="hudKeyField" placeholder="Paste your Gemini API key (AIzaSy...)" />
+                <span id="keyStatus" class="key-status-indicator status-invalid">KEY NOT SAVED IN STORAGE</span>
+            </div>
+            <div id="telemetry-logs">
+                > Speech processing engine initialized. Ready for inputs.<br>
+                > Default model configuration target: gemini-3.1-flash-lite.
+            </div>
+        </div>
+
+        <div class="hud-telemetry-right">
+            <div style="font-family: 'Orbitron', sans-serif; font-size:9px; border-bottom: 1px solid var(--hud-cyan); padding-bottom:3px; margin-bottom:5px; color:#ffb703;">PERFORMANCE ANALYTICS</div>
+            <div class="tel-row"><span>WINDOW_WIDTH:</span><span id="tel-vx">0</span></div>
+            <div class="tel-row"><span>WINDOW_HEIGHT:</span><span id="tel-vy">0</span></div>
+            <div class="tel-row"><span>NETWORK_LATENCY:</span><span id="telemetry-lat">0.0 ms</span></div>
+            <div class="tel-row"><span>CPU_LOAD_EST:</span><span id="telemetry-core">0.00%</span></div>
+            <div class="tel-row"><span>APPLICATION:</span><span>GENAI_CLIENT</span></div>
+        </div>
+
+        <div id="jerkvis-chat-pod">
+            <div class="pod-header">
+                <div>JERKVIS AI CHAT WINDOW</div>
+                <button id="minimize-pod-btn" onclick="toggleChatPod()">—</button>
+            </div>
+            <div id="chat-logs" class="chat-scroll-area">
+                <div class="ai-msg">Online and initialized. Speak directly or type your string prompt query into the input field below.</div>
+            </div>
+            <div class="chat-input-wrapper">
+                <input type="text" id="chat-user-input" placeholder="Type message or 'generate image of...'" autocomplete="off">
+                <button id="send-chat-btn" onclick="submitUserChat()">SUBMIT</button>
+            </div>
+        </div>
+
+        <div id="subtitle-overlay">Application core active. Waiting for secure API credential verification.</div>
+        <div id="mic-status">MICROPHONE: DISCONNECTED</div>
+    </div>
+
+    <canvas id="capture-canvas" style="display: none;"></canvas>
+
+    <script type="module">
+        // =========================================================================
+        // ⚙️ TOP-LEVEL RUNTIME CONFIGURATION MATRIX
+        // =========================================================================
+        const CONFIG = {
+            GEMINI_API_KEY: "Your Gemini API Key Here"
+        };
+
+        import { GoogleGenAI } from "https://cdn.jsdelivr.net/npm/@google/genai@2.10.0/+esm";
+
+        // Global DOM Elements
+        const video = document.getElementById('webcam');
+        const hitbox = document.getElementById('hitbox');
+        const subtitle = document.getElementById('subtitle-overlay');
+        const micStatus = document.getElementById('mic-status');
+        const canvas = document.getElementById('capture-canvas');
+        const speechBox = document.getElementById('live-speech-box');
+        const engineStatus = document.getElementById('engine-status');
+        const logsContainer = document.getElementById('telemetry-logs');
+        const hudKeyField = document.getElementById('hudKeyField');
+        const keyStatus = document.getElementById('keyStatus');
+        const chatLogs = document.getElementById('chat-logs');
+        const chatInput = document.getElementById('chat-user-input');
+        const chatPod = document.getElementById('jerkvis-chat-pod');
+        const activityLogBox = document.getElementById('activityLogBox');
+        
+        const arCard = document.getElementById('ar-display-card');
+        const arRenderer = document.getElementById('hud-3d-renderer');
+        const arCardTitle = document.getElementById('ar-card-title');
+
+        const hudOverlay = document.getElementById('hud-image-overlay');
+        const hudImg = document.getElementById('generated-hud-image');
+        const imgLoader = document.getElementById('image-loader');
+        const downloadBtn = document.getElementById('download-img-btn');
+
+        let recognition;
+        let systemBusy = false;
+        let aiClient = null;
+        let rawImageBase64 = null;
+
+        // Diagnostic Interval
+        setInterval(() => {
+            document.getElementById('telemetry-lat').innerText = `${(10 + Math.random() * 4).toFixed(1)} ms`;
+            document.getElementById('telemetry-core').innerText = `${(12.5 + Math.random() * 3.2).toFixed(2)}%`;
+            document.getElementById('tel-vx').innerText = window.innerWidth;
+            document.getElementById('tel-vy').innerText = window.innerHeight;
+            
+            const dummyLog = `[Log] Frame processing event checked ok at timestamp: ${Date.now()}<br>`;
+            activityLogBox.innerHTML += dummyLog;
+            if (activityLogBox.innerHTML.split('<br>').length > 8) {
+                activityLogBox.innerHTML = activityLogBox.innerHTML.split('<br>').slice(1).join('<br>');
+            }
+        }, 1500);
+
+        // Security Authentication Router
+        if (CONFIG.GEMINI_API_KEY && CONFIG.GEMINI_API_KEY.trim().length > 10) {
+            document.querySelector('.key-tray').style.display = 'none'; 
+            instantiateAIClient(CONFIG.GEMINI_API_KEY.trim());
+        } else if (localStorage.getItem('jerkvis_api_key')) {
+            hudKeyField.value = localStorage.getItem('jerkvis_api_key');
+            instantiateAIClient(hudKeyField.value.trim());
+        } else {
+            flagInvalidKey("API credential string unassigned.");
+        }
+
+        hudKeyField.addEventListener('input', () => {
+            const key = hudKeyField.value.trim();
+            localStorage.setItem('jerkvis_api_key', key);
+            instantiateAIClient(key);
+        });
+
+        function instantiateAIClient(apiKey) {
+            if (apiKey && apiKey.length > 20) {
+                aiClient = new GoogleGenAI({ apiKey: apiKey });
+                keyStatus.className = "key-status-indicator status-valid";
+                keyStatus.innerText = "KEY EMBEDDED SUCCESS";
+                addLog("Google GenAI client instance initialized.");
+            } else {
+                flagInvalidKey("Key syntax check failed.");
+            }
+        }
+
+        function flagInvalidKey(reason) {
+            keyStatus.className = "key-status-indicator status-invalid";
+            keyStatus.innerText = "KEY INVALID OR EMPTY";
+            addLog(`Security notice: ${reason}`, true);
+        }
+
+        function addLog(text, isError = false) {
+            const entry = document.createElement('div');
+            entry.innerText = `> ${text}`;
+            if (isError) {
+                entry.className = "log-error";
+                console.error("JERKVIS ERROR:", text);
+            }
+            logsContainer.appendChild(entry);
+            logsContainer.scrollTop = logsContainer.scrollHeight;
+        }
+
+        window.initializeJerkvisCore = function() {
+            document.getElementById('activation-screen').style.display = 'none';
+            
+            const doc = document.documentElement;
+            if (doc.requestFullscreen) doc.requestFullscreen().catch(() => {});
+            else if (doc.webkitRequestFullscreen) doc.webkitRequestFullscreen();
+
+            if (window.innerWidth < 768) {
+                chatPod.classList.add('minimized');
+            }
+
+            subtitle.innerText = "Application initialized. Voice capture pipelines operational.";
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+            setupHardwareComponents();
+        }
+
+        function setupHardwareComponents() {
+            if (navigator.mediaDevices?.getUserMedia) {
+                navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: 1280, height: 720 } })
+                .then(stream => { video.srcObject = stream; })
+                .catch(() => { addLog("Webcam camera stream allocation error.", true); });
+            }
+
+            const SpeechRecognition = window.webkitSpeechRecognition || window.SpeechRecognition;
+            if (!SpeechRecognition) { micStatus.innerText = "MICROPHONE ERROR: DRIVER NOT FOUND"; return; }
+
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.lang = 'en-US';
+
+            recognition.onstart = () => { if (!systemBusy) micStatus.innerText = "MICROPHONE: CAPTURING AUDIO"; };
+            recognition.onend = () => { 
+                micStatus.innerText = "MICROPHONE: STANDBY"; 
+                if (!systemBusy && !window.speechSynthesis.speaking) { setTimeout(safelyStartListening, 450); } 
+            };
+
+            recognition.onresult = (event) => {
+                if (systemBusy) return;
+                const textResult = event.results[event.results.length - 1][0].transcript.trim();
+                if(!textResult) return;
+
+                speechBox.innerText = `> VOICE INPUT: "${textResult}"`;
+                addLog(`Vocal parse: "${textResult}"`);
+                
+                const lowerText = textResult.toLowerCase();
+
+                const imgPhrases = ["generate an image of", "create an image of", "generate image of", "show me an image of", "make an image of"];
+                let extractedPrompt = "";
+                for (let phrase of imgPhrases) {
+                    if (lowerText.includes(phrase)) {
+                        extractedPrompt = textResult.substring(lowerText.indexOf(phrase) + phrase.length).trim();
+                        break;
+                    }
+                }
+
+                if (extractedPrompt) {
+                    appendChatMsg(textResult, 'user-msg');
+                    triggerImagingPipeline(extractedPrompt);
+                    return;
+                }
+
+                if (lowerText.includes("analyze") || lowerText.includes("what is this") || lowerText.includes("examine")) {
+                    triggerAnalysisPipeline();
+                    return;
+                }
+
+                if (lowerText.includes("place") || lowerText.includes("spawn") || lowerText.includes("show model")) {
+                    processDynamicARSpawning(lowerText);
+                    return;
+                }
+
+                appendChatMsg(textResult, 'user-msg');
+                triggerConversationalMatrix(textResult);
+            };
+
+            safelyStartListening();
+        }
+
+        function safelyStartListening() { 
+            if (!systemBusy && recognition && !window.speechSynthesis.speaking) { try { recognition.start(); } catch(e){} } 
+        }
+
+        function speak(text, callback) {
+            window.speechSynthesis.cancel();
+            if (recognition) { try { recognition.stop(); } catch(e){} }
+
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.rate = 1.05;
+            subtitle.innerText = text;
+
+            const wrapCallback = () => {
+                safelyStartListening();
+                if (callback) callback();
+            };
+
+            utterance.onend = wrapCallback;
+            utterance.onerror = wrapCallback;
+            window.speechSynthesis.speak(utterance);
+        }
+
+        window.toggleChatPod = function() { chatPod.classList.toggle('minimized'); };
+
+        window.submitUserChat = async function() {
+            const text = chatInput.value.trim();
+            if (!text) return;
+
+            appendChatMsg(text, 'user-msg');
+            chatInput.value = '';
+
+            const imgPhrases = ["generate an image of", "create an image of", "generate image of", "show me an image of"];
+            let triggerPrompt = "";
+            for (let phrase of imgPhrases) {
+                if (text.toLowerCase().includes(phrase)) {
+                    triggerPrompt = text.toLowerCase().split(phrase)[1]?.trim();
+                    break;
+                }
+            }
+
+            if (triggerPrompt) {
+                triggerImagingPipeline(triggerPrompt);
+            } else {
+                triggerConversationalMatrix(text);
+            }
+        };
+
+        async function triggerConversationalMatrix(msg) {
+            if (!aiClient) {
+                const faultMsg = "Initialization Error: Gemini API credential string missing.";
+                appendChatMsg(`ERROR: ${faultMsg}`, 'ai-msg');
+                speak(faultMsg);
+                return;
+            }
+            try {
+                appendChatMsg("Processing response...", 'ai-msg', 'jarvis-chat-loader');
+                const response = await aiClient.models.generateContent({
+                    model: 'gemini-3.1-flash-lite',
+                    contents: msg,
+                    config: { systemInstruction: "You are Jerkvis, a helpful AI assistant built by Shubh Rastogi. Keep your answers concise, clear, and academic." }
+                });
+                removeChatLoader();
+                appendChatMsg(response.text, 'ai-msg');
+                speak(response.text);
+            } catch (err) {
+                removeChatLoader();
+                const realError = err.message || "API connection error.";
+                appendChatMsg(`[Error]: ${realError}`, 'ai-msg');
+                addLog(`Chat processing exception: ${realError}`, true);
+                speak(`Communication fault. Review developer console.`);
+            }
+        }
+
+        async function triggerImagingPipeline(promptText) {
+            systemBusy = true;
+            engineStatus.innerText = "> GENERATING IMAGE...";
+            if (recognition) { try { recognition.stop(); } catch(e){} }
+
+            hudOverlay.style.display = 'flex';
+            setTimeout(() => hudOverlay.classList.add('active', 'loading'), 10);
+            
+            imgLoader.style.display = 'block';
+            imgLoader.style.color = "var(--hud-cyan)";
+            imgLoader.innerText = `PROCESSING IMAGE REQUEST FOR: ${promptText.toUpperCase()}`;
+            hudImg.classList.add('hidden-img');
+            downloadBtn.disabled = true;
+
+            if (!aiClient) {
+                hudOverlay.classList.remove('loading');
+                imgLoader.style.color = "var(--hud-red)";
+                imgLoader.innerHTML = `CONFIGURATION FAULT: API KEY IS MISSING.<br><br><span style="font-size:10px; color:#fff; text-transform:none;">Please input a functional Gemini API token key to access image generation functions.</span>`;
+                speak("Image generation request cancelled. Missing API key setup.");
+                return;
+            }
+
+            try {
+                const imageResponse = await aiClient.models.generateImages({
+                    model: 'imagen-3.0-generate-002',
+                    prompt: promptText,
+                    config: { numberOfImages: 1, aspectRatio: '1:1', outputMimeType: 'image/png' }
+                });
+
+                rawImageBase64 = imageResponse?.generatedImages?.[0]?.image?.imageBytes;
+                if (rawImageBase64) {
+                    hudImg.src = `data:image/png;base64,${rawImageBase64}`;
+                    hudImg.classList.remove('hidden-img');
+                    imgLoader.style.display = 'none';
+                    hudOverlay.classList.remove('loading');
+                    downloadBtn.disabled = false;
+                    speak(`Image output compilation completed for ${promptText}.`);
+                } else { 
+                    throw new Error("Zero byte processing array exception."); 
+                }
+            } catch (e) {
+                hudOverlay.classList.remove('loading');
+                imgLoader.style.color = "var(--hud-red)";
+                
+                const realError = e.message || "Unknown error.";
+                imgLoader.innerHTML = `PIPELINE EXCEPTION // OPERATION FAILED:<br><br><span style="color:#fff; font-size:12px;">${realError.toUpperCase()}</span>`;
+                
+                addLog(`Imagen generation error: ${realError}`, true);
+                speak("Image generation process failed. See data log display panel.");
+            }
+        }
+
+        window.closeImageOverlay = function() {
+            hudOverlay.classList.remove('active', 'loading');
+            setTimeout(() => {
+                hudOverlay.style.display = 'none';
+                hudImg.src = "";
+                rawImageBase64 = null;
+                systemBusy = false;
+                engineStatus.innerText = "> SYSTEM STATUS: IDLE";
+                safelyStartListening();
+            }, 300);
+        };
+
+        downloadBtn.addEventListener('click', () => {
+            if (!rawImageBase64) return;
+            const link = document.createElement('a');
+            link.href = `data:image/png;base64,${rawImageBase64}`;
+            link.download = `JERKVIS_OUTPUT_${Date.now()}.png`;
+            link.click();
+        });
+
+        function appendChatMsg(text, className, id = '') {
+            const div = document.createElement('div');
+            div.className = className;
+            if (id) div.id = id;
+            div.innerText = text;
+            chatLogs.appendChild(div);
+            chatLogs.scrollTop = chatLogs.scrollHeight;
+        }
+        function removeChatLoader() { const el = document.getElementById('jarvis-chat-loader'); if (el) el.remove(); }
+
+        window.triggerAnalysisPipeline = function() {
+            if (systemBusy) return;
+            if (!aiClient) {
+                speak("Computer vision functions locked. API configuration required.");
+                return;
+            }
+            systemBusy = true;
+            engineStatus.innerText = "> CAPTURING IMAGE FRAME...";
+            try { recognition.stop(); } catch(e){}
+            hitbox.classList.add('scanning');
+            
+            speak("Analyzing camera feed view.", () => {
+                setTimeout(async () => {
+                    const ctx = canvas.getContext('2d');
+                    canvas.width = video.videoWidth || 640;
+                    canvas.height = video.videoHeight || 480;
+                    ctx.translate(canvas.width, 0);
+                    ctx.scale(-1, 1);
+                    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                    
+                    const base64Data = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+                    try {
+                        const response = await aiClient.models.generateContent({
+                            model: 'gemini-3.1-flash-lite',
+                            contents: [
+                                "You are Jerkvis, an AI vision software assistant built by Shubh Rastogi. Summarize what you see briefly in 1 or 2 sentences. Start strictly with 'Analysis complete. Verified [Object].'",
+                                { inlineData: { mimeType: "image/jpeg", data: base64Data } }
+                            ]
+                        });
+                        speak(response.text, () => releaseSystemLock(400));
+                    } catch (e) {
+                        const realError = e.message || "Unknown error";
+                        addLog(`Computer vision processing error: ${realError}`, true);
+                        appendChatMsg(`[Fault]: ${realError}`, 'ai-msg');
+                        speak("Visual feed analysis exception. Check error console output logs.", () => releaseSystemLock(1000));
+                    }
+                }, 200);
+            });
+        };
+
+        async function processDynamicARSpawning(voicePhrase) {
+            systemBusy = true;
+            try { recognition.stop(); } catch(e){}
+            engineStatus.innerText = "> FETCHING 3D MESH";
+
+            const filters = ["place", "spawn", "put", "show", "model", "hologram", "a", "an", "the"];
+            let targets = voicePhrase.split(' ').filter(w => !filters.includes(w));
+            if (!targets.length) { speak("Identify targeted file signature asset name.", () => releaseSystemLock(400)); return; }
+
+            const name = targets.join(' ');
+            const path = `./models/${targets.join('_')}.glb`;
+
+            try {
+                const check = await fetch(path, { method: 'HEAD' });
+                if (check.ok) {
+                    arCardTitle.innerText = `> ASSET LOADED: ${name.toUpperCase()}`;
+                    arRenderer.setAttribute("src", path);
+                } else { throw new Error(); }
+            } catch(e) {
+                arCardTitle.innerText = `> DEFAULT COMPONENT: ${name.toUpperCase()}`;
+                arRenderer.setAttribute("src", "https://modelviewer.dev/shared-assets/models/Astronaut.glb");
+            }
+            arCard.style.display = "flex";
+            speak(`Loading 3D mesh model structure for ${name}.`, () => { engineStatus.innerText = "> DATA REFRESH READY"; });
+        }
+
+        window.closeARCard = function() {
+            arCard.style.display = "none";
+            arRenderer.setAttribute("src", "");
+            speak("Closing layout buffer panel.", () => releaseSystemLock(200));
+        };
+
+        function releaseSystemLock(delay) {
+            hitbox.classList.remove('scanning');
+            setTimeout(() => {
+                systemBusy = false;
+                engineStatus.innerText = "> SYSTEM STATUS: IDLE";
+                safelyStartListening();
+            }, delay);
+        }
+        chatInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitUserChat(); });
+    </script>
+</body>
+</html>
